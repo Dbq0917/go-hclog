@@ -301,6 +301,14 @@ type LoggerOptions struct {
 	// message for (because it's too noisy, etc)
 	Exclude func(level Level, msg string, args ...any) bool
 
+	// Sample, if set, enables time-window based sampling of repeated log
+	// entries. Entries with the same level and message are counted within
+	// each window: the first SampleOptions.MaxPerWindow entries are emitted
+	// and the rest are dropped. The first entry of the next window reports
+	// how many entries were dropped in the previous window. Entries at
+	// Error level or above are never sampled.
+	Sample *SampleOptions
+
 	// IndependentLevels causes subloggers to be created with an independent
 	// copy of this logger's level. This means that using SetLevel on this
 	// logger will not affect any subloggers, and SetLevel on any subloggers

@@ -114,6 +114,11 @@ type intLogger struct {
 
 	exclude func(level Level, msg string, args ...any) bool
 
+	// sampler, if non-nil, applies time-window based sampling to entries
+	// below Error level. It is shared with all subloggers and is only
+	// accessed while mutex is held.
+	sampler *sampler
+
 	// create subloggers with their own level setting
 	independentLevels bool
 	syncParentLevel   bool
@@ -184,6 +189,7 @@ func newLogger(opts *LoggerOptions) *intLogger {
 		level:             new(int32),
 		curEpoch:          new(uint64),
 		exclude:           opts.Exclude,
+		sampler:           newSampler(opts.Sample),
 		independentLevels: opts.IndependentLevels,
 		syncParentLevel:   opts.SyncParentLevel,
 		headerColor:       headerColor,
@@ -237,6 +243,18 @@ func (l *intLogger) log(name string, level Level, msg string, args ...any) {
 
 	if l.exclude != nil && l.exclude(level, msg, args...) {
 		return
+	}
+
+	if l.sampler != nil && level < Error {
+		emit, dropped := l.sampler.check(t, level, msg)
+		if !emit {
+			return
+		}
+		if dropped > 0 {
+			withDropped := make([]any, 0, len(args)+2)
+			withDropped = append(withDropped, args...)
+			args = append(withDropped, SampledDroppedKey, dropped)
+		}
 	}
 
 	if l.json {
